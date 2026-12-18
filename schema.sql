@@ -18,6 +18,27 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 
+-- GitHub identities are verified by OAuth; tokens are never stored.
+CREATE TABLE IF NOT EXISTS github_links (
+  user_id     TEXT PRIMARY KEY REFERENCES users(id),
+  github_id   TEXT NOT NULL UNIQUE,
+  login       TEXT NOT NULL,
+  linked_at   INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS github_oauth_states (
+  id          TEXT PRIMARY KEY,
+  session_id  TEXT NOT NULL,
+  user_id     TEXT NOT NULL,
+  verifier    TEXT NOT NULL,
+  expires_at  INTEGER NOT NULL             -- negative while the callback is being completed
+);
+
+-- A bounded role reconciliation resumes here on the next scheduled run.
+CREATE TABLE IF NOT EXISTS role_sync_state (
+  id          INTEGER PRIMARY KEY CHECK (id = 1),
+  cursor      TEXT NOT NULL DEFAULT ''
+);
+
 -- A resource: its name (the folder's, what servers ensure) is owned by whoever published it first.
 CREATE TABLE IF NOT EXISTS resources (
   name        TEXT PRIMARY KEY,

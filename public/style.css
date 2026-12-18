@@ -49,7 +49,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--flamingo); 
 :focus-visible { outline: 2px solid var(--aqua); outline-offset: 2px; }
 
 /* ---- the hub's own pages, in a bar under vimp.app's header (site.css, the same on both sites) ---- */
-.hubbar { background: var(--night-1); border-bottom: 1px solid var(--line); }
+.hubbar { position: relative; z-index: 2; background: var(--night-1); border-bottom: 1px solid var(--line); }
 .hubbar .wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 24px; min-height: 54px; }
 .hubname { font: italic 800 22px var(--display); text-transform: uppercase; letter-spacing: .02em; color: var(--sand); margin-right: 6px; }
 .hubname:hover { text-decoration: none; color: var(--flamingo); }
@@ -65,6 +65,33 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--flamingo); 
 .who img { width: 26px; height: 26px; border-radius: 50%; }
 .who .name { color: var(--sand); font-size: 15px; }
 .who img + .name { margin-left: -12px; }
+.account-menu { position: relative; }
+.account-menu summary { display: flex; align-items: center; gap: 8px; padding: 6px 0; cursor: pointer; list-style: none; }
+.account-menu summary::-webkit-details-marker { display: none; }
+.account-menu summary:hover .name { color: var(--aqua); }
+.account-menu summary .name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 0; }
+.account-menu-label { color: var(--mist); font: 700 14px var(--display); letter-spacing: .08em; text-transform: uppercase; }
+.account-menu-chevron { width: 7px; height: 7px; border-right: 1px solid var(--mist); border-bottom: 1px solid var(--mist);
+  transform: rotate(45deg); margin: -4px 2px 0 0; }
+.account-menu[open] .account-menu-chevron { transform: rotate(225deg); margin-top: 3px; }
+.account-menu-panel { position: absolute; top: calc(100% + 6px); right: 0; width: min(320px, calc(100vw - 32px));
+  background: var(--night-2); border-top: 3px solid var(--aqua); padding: 18px; box-shadow: 0 12px 30px rgb(0 0 0 / .4); }
+.account-menu-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+.account-menu-heading h2 { font: 800 20px/1.1 var(--display); letter-spacing: .04em; }
+.account-link-status { padding: 3px 8px; background: var(--night-3); color: var(--mist); font: 700 13px var(--display);
+  letter-spacing: .08em; text-transform: uppercase; }
+.account-link-status.connected { color: var(--aqua); background: color-mix(in srgb, var(--aqua) 15%, var(--night-2)); }
+.account-menu-description, .account-menu-identity { margin: 10px 0; font-size: 14px; line-height: 1.5; color: var(--mist); }
+.account-menu-identity { color: var(--sand); overflow-wrap: anywhere; }
+.account-menu-panel form { margin: 12px 0 0; }
+.account-unlink { padding: 4px 0; background: none; color: var(--mist); clip-path: none; text-decoration: underline;
+  text-underline-offset: 3px; font-size: 14px; }
+.account-unlink:hover { color: var(--sand); filter: none; }
+.account-menu-signout { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+@media (max-width: 600px) {
+  .account-menu { position: static; }
+  .account-menu-panel { left: 16px; right: 16px; width: auto; }
+}
 .hubnote { color: var(--mist-2); font-size: 14px; margin: 0 auto; }
 .hubnote a { margin-left: 6px; }
 

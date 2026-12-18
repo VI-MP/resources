@@ -5,6 +5,10 @@ compatibility_date = "2026-12-01"
 
 routes = [{ pattern = "resources.vimp.app", custom_domain = true }]
 
+# Enable only in the isolated test configuration after applying schema.sql and setting the role variables/secrets.
+# [triggers]
+# crons = ["*/5 * * * *"]
+
 [assets]
 directory = "./public"
 binding = "ASSETS"
@@ -24,7 +28,17 @@ bucket_name = "vimp-resources"
 DISCORD_CLIENT_ID = "PUT-THE-DISCORD-APPLICATION-ID-HERE"
 # Who reviews: user ids as the site keeps them, comma separated (discord:<your Discord user id>).
 ADMINS = ""
+# Optional GitHub OAuth app: register https://<this site's origin>/auth/github/callback.
+# GITHUB_CLIENT_ID = "PUT-THE-GITHUB-CLIENT-ID-HERE"
+# Optional scheduled role synchronization (docs/DEPLOY.md):
+# ROLE_SYNC_ENABLED = "true"
+# DISCORD_GUILD_ID = "PUT-THE-TEST-SERVER-ID-HERE"
+# DISCORD_CONTRIBUTOR_ROLE_ID = "PUT-THE-TEST-CONTRIBUTOR-ROLE-ID-HERE"
+# DISCORD_CREATOR_ROLE_ID = "PUT-THE-TEST-CREATOR-ROLE-ID-HERE"
 
 # Secrets, never in this file:
 #   npx wrangler secret put DISCORD_CLIENT_SECRET
+#   npx wrangler secret put GITHUB_CLIENT_SECRET
+#   npx wrangler secret put GITHUB_API_TOKEN
+#   npx wrangler secret put DISCORD_BOT_TOKEN
 #   npx wrangler secret put PUBLISH_TOKEN
