@@ -24,6 +24,8 @@ async function link(env, cookie) {
   const page = await call(env, `/auth/game?port=50123&state=${STATE}`, { headers: { cookie } });
   assert.equal(page.status, 200);
   assert.match(await page.text(), /Link VI:MP to Discord/);
+  // Under no-referrer a browser sends `Origin: null` with the form below, and the write is refused as signed out.
+  assert.notEqual(page.headers.get("referrer-policy"), "no-referrer", "the Link form must carry our origin");
   const form = new URLSearchParams({ port: "50123", state: STATE });
   const res = await call(env, "/auth/game", { method: "POST", body: form, headers: { cookie, origin: ORIGIN, "content-type": "application/x-www-form-urlencoded" } });
   assert.equal(res.status, 303);
