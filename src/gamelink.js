@@ -140,7 +140,10 @@ const page = (title, inner, status = 200) =>
         "cache-control": "no-store",
         "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' http://127.0.0.1:*",
         "x-frame-options": "DENY",
-        "referrer-policy": "no-referrer",
+        // Not no-referrer: under it the browser sends `Origin: null` with the Link form, and the sign-in check, which
+        // wants our own origin on a write, takes the player for signed out ("Sign in again"). same-origin still sends
+        // nothing to any other site.
+        "referrer-policy": "same-origin",
       },
     },
   );
