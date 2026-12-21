@@ -33,7 +33,8 @@ const KIND = { server: "kind.server", page: "kind.page", theme: "kind.theme" };
 const kindTag = (k) => h("span", { class: `tag ${k === "server" ? "server" : "personal"}` }, KIND[k] ? t(KIND[k]) : k);
 const STATUS = { approved: "status.approved", pending: "status.pending", rejected: "status.rejected" };
 const statusTag = (s) => h("span", { class: `tag ${s}` }, STATUS[s] ? t(STATUS[s]) : s);
-const show = (...els) => { view.replaceChildren(...els); window.scrollTo(0, 0); };
+// Like h(), it leaves out what is not there (a resource without pictures has no gallery): no "null" on the page.
+const show = (...els) => { view.replaceChildren(...els.flat().filter((x) => x !== null && x !== undefined && x !== false)); window.scrollTo(0, 0); };
 const error = (e) => h("div", { class: "note err" }, e.message || String(e));
 const stripe = () => h("div", { class: "stripe" }, h("i"), h("i"), h("i"));
 const head = (title) => h("div", { class: "head" }, h("h2", {}, title), stripe());
@@ -188,8 +189,10 @@ function zoom(pics, at, title) {
   const box = h("dialog", { class: "zoom", "aria-label": title });
   const go = (d) => { i = (i + d + pics.length) % pics.length; img.src = pics[i]; img.alt = t("res.picture", { title, n: i + 1 }); };
   box.append(img,
-    pics.length > 1 && h("button", { class: "nav prev", type: "button", "aria-label": t("res.prev"), onclick: () => go(-1) }, "\u2039"),
-    pics.length > 1 && h("button", { class: "nav next", type: "button", "aria-label": t("res.next"), onclick: () => go(1) }, "\u203a"),
+    ...(pics.length > 1 ? [
+      h("button", { class: "nav prev", type: "button", "aria-label": t("res.prev"), onclick: () => go(-1) }, "\u2039"),
+      h("button", { class: "nav next", type: "button", "aria-label": t("res.next"), onclick: () => go(1) }, "\u203a"),
+    ] : []),
     h("button", { class: "close", type: "button", "aria-label": t("res.close"), onclick: () => box.close() }, "\u00d7"));
   box.addEventListener("click", (e) => { if (e.target === box) box.close(); });
   box.addEventListener("keydown", (e) => { if (e.key === "ArrowLeft") go(-1); else if (e.key === "ArrowRight") go(1); });

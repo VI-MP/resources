@@ -12,6 +12,14 @@
 html { scroll-behavior: smooth; }
 html, body { margin: 0; background: var(--night-0); color: var(--sand); font: 17px/1.6 var(--body); -webkit-font-smoothing: antialiased; }
 body { overflow-x: hidden; }
+/* Scrollbars as in the launcher's server list: a thin night-3 bar, no track. The page's own one is a little wider. */
+* { scrollbar-width: thin; scrollbar-color: var(--night-3) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--night-3); }
+::-webkit-scrollbar-thumb:hover { background: var(--line); }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+html::-webkit-scrollbar { width: 10px; }
+html::-webkit-scrollbar-track { background: var(--night-0); }
 a { color: var(--aqua); text-decoration: none; }
 a:hover { text-decoration: underline; }
 /* The same width as vimp.app (its .wrap), so both sites line up. */
