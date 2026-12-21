@@ -46,16 +46,52 @@ async function loadMe() {
   const who = document.getElementById("who");
   document.getElementById("nav-mine").hidden = !me.user;
   document.getElementById("nav-admin").hidden = !me.admin;
+  const signOut = () => h("button", { class: "out", type: "button", onclick: async () => {
+    await post("/auth/logout", {}); location.hash = "#/"; location.reload();
+  } }, t("who.sign_out"));
   if (me.user) {
-    who.replaceChildren(
-      me.user.avatar ? h("img", { src: me.user.avatar, alt: "" }) : "",
-      h("span", { class: "name" }, me.user.name),
-      h("button", { class: "out", type: "button", onclick: async () => { await post("/auth/logout", {}); location.hash = "#/"; location.reload(); } }, t("who.sign_out")),
-    );
+    if (me.github) {
+      const menu = h("details", { class: "account-menu", onkeydown: (e) => {
+        if (e.key === "Escape" && menu.open) { menu.open = false; menu.querySelector("summary").focus(); }
+      } },
+      h("summary", { "aria-label": t("account.menu", { name: me.user.name }) },
+        me.user.avatar && h("img", { src: me.user.avatar, alt: "" }),
+        h("span", { class: "name" }, me.user.name),
+        h("span", { class: "account-menu-label" }, t("account.label")),
+        h("span", { class: "account-menu-chevron", "aria-hidden": "true" })),
+      h("div", { class: "account-menu-panel" },
+        h("div", { class: "account-menu-heading" },
+          h("h2", {}, t("github.title")),
+          h("span", { class: `account-link-status${me.github.login ? " connected" : ""}` },
+            me.github.login ? t("github.connected") : t("github.not_linked"))),
+        h("p", { class: "account-menu-description" }, me.github.login ? t("github.linked_description") : t("github.description")),
+        me.github.login && h("p", { class: "account-menu-identity" }, t("github.linked", { login: me.github.login })),
+        me.github.login
+          ? h("button", { class: "account-unlink", type: "button", onclick: async () => {
+            try {
+              await post("/auth/github/unlink", {});
+              await loadMe();
+              const next = who.querySelector(".account-menu");
+              if (next) { next.open = true; next.querySelector("summary").focus(); }
+            } catch (e) { alert(e.message); }
+          } }, t("github.unlink"))
+          : h("form", { method: "post", action: "/auth/github" },
+            h("button", { class: "btn small", type: "submit" }, t("github.link"))),
+        h("div", { class: "account-menu-signout" }, signOut())));
+      who.replaceChildren(menu);
+    } else {
+      who.replaceChildren(me.user.avatar ? h("img", { src: me.user.avatar, alt: "" }) : "",
+        h("span", { class: "name" }, me.user.name), signOut());
+    }
   } else {
     who.replaceChildren(h("a", { class: "signin", href: "/auth/discord" }, t("who.sign_in")));
   }
 }
+
+document.addEventListener("click", (e) => {
+  const menu = document.querySelector(".account-menu[open]");
+  if (menu && !menu.contains(e.target)) menu.open = false;
+});
 
 // ---- browse -----------------------------------------------------------------------------------------------
 const browseState = { kind: "", q: "" };

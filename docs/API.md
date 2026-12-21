@@ -66,7 +66,13 @@ waiting, or rejected, is only served to its owner and the admins. Each download 
 | `POST /api/report` | player | `{ name, version?, reason }` |
 | `POST /api/resource` | its owner, an admin | `{ name, fields?, official?, hidden?, owner? }` changes what a resource's page shows. `fields` may hold `title`, `summary`, `homepage`, `license`, `authors`, `tags` and `readme`, with the same rules as `vimp-resource.json`; `null` takes a change out, so the package's value comes back. Changes win over every version's package and stay when a new one is approved. `official`, `hidden` and `owner` (a user id) are for admins. 422 with `problems` when a value is refused, and then nothing changes. |
 | `GET /auth/discord` | anyone | Signs in with Discord (scope `identify` only: the site never sees the e-mail). |
+| `POST /auth/github` | Discord player | Starts GitHub account linking, when configured. Requires a same-origin form submission. |
+| `GET /auth/github/callback` | same Discord session | Completes the single-use GitHub OAuth flow and returns to My resources. |
+| `POST /auth/github/unlink` | Discord player | Removes the linked GitHub identity and outstanding link attempts. |
 | `POST /auth/logout` | player | Ends the session. |
+
+When GitHub linking is configured, `/api/me` additionally returns `github: { enabled: true, login }`, where `login`
+is null until linked. One GitHub identity can be linked to only one Discord account. The OAuth token is not stored.
 
 ## For the admins
 

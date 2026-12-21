@@ -2,6 +2,7 @@
 // own files (public/, served by the ASSETS binding). Bindings (wrangler.toml.example): DB (D1), FILES (R2), ASSETS;
 // DISCORD_CLIENT_ID; secrets DISCORD_CLIENT_SECRET, PUBLISH_TOKEN; ADMINS (user ids, comma separated).
 import { linkPage, linkMake, pass as gamePass, redeem as gameRedeem, unlink as gameUnlink } from "./gamelink.js";
+import { syncRoles } from "./roles.js";
 import { check, compareVersions, PackageError, LIMITS, NAME_RE, VERSION_RE, PERSONAL, LICENSE_RE, TAG_RE, MEDIA_TYPE, ext } from "./package.js";
 
 const DAY = 86400000;
@@ -131,6 +132,105 @@ async function signOut(req, env) {
   const sid = cookies(req)[COOKIE];
   if (sid) await env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(await sha256(new TextEncoder().encode(sid))).run();
   return json({ ok: true }, 200, { "set-cookie": setCookie(COOKIE, "", 0) });
+}
+
+// ---- GitHub account link ----------------------------------------------------------------------------------
+
+async function githubStart(req, env) {
+  const me = await who(req, env, true);
+  if (!me || me.viaToken || !me.user.id.startsWith("discord:")) return fail(401, "sign in with Discord first");
+  if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) return fail(503, "GitHub linking is not set up on this server");
+  const state = token();
+  const verifier = token();
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  const challenge = btoa(String.fromCharCode(...digest)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const sid = await sha256(new TextEncoder().encode(cookies(req)[COOKIE]));
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM github_oauth_states WHERE ABS(expires_at) < ?").bind(now),
+    env.DB.prepare("INSERT INTO github_oauth_states (id, session_id, user_id, verifier, expires_at) VALUES (?, ?, ?, ?, ?)")
+      .bind(await sha256(new TextEncoder().encode(state)), sid, me.user.id, verifier, now + 600000),
+  ]);
+  const to = new URL("https://github.com/login/oauth/authorize");
+  to.search = new URLSearchParams({
+    client_id: env.GITHUB_CLIENT_ID,
+    redirect_uri: `${new URL(req.url).origin}/auth/github/callback`,
+    state,
+    scope: "",
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+  });
+  return new Response(null, { status: 303, headers: { location: to.toString(), "cache-control": "no-store" } });
+}
+
+async function githubDone(req, env) {
+  const me = await who(req, env, false);
+  if (!me || me.viaToken || !me.user.id.startsWith("discord:")) return fail(401, "sign in with the same Discord session first");
+  const url = new URL(req.url);
+  const state = url.searchParams.get("state");
+  if (!state || !/^[0-9a-f]{64}$/.test(state)) return fail(400, "invalid GitHub authorization state");
+  const sid = await sha256(new TextEncoder().encode(cookies(req)[COOKIE]));
+  const saved = await env.DB.prepare(
+    `UPDATE github_oauth_states SET expires_at = -expires_at
+     WHERE id = ? AND session_id = ? AND user_id = ? AND expires_at > ? RETURNING verifier`,
+  ).bind(await sha256(new TextEncoder().encode(state)), sid, me.user.id, Date.now()).first();
+  if (!saved) return fail(400, "GitHub authorization expired or does not match this session");
+  const code = url.searchParams.get("code");
+  if (!code) return fail(400, "GitHub authorization was not completed");
+  if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) return fail(503, "GitHub linking is not set up on this server");
+  const tok = await fetch("https://github.com/login/oauth/access_token", {
+    method: "POST",
+    headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code, code_verifier: saved.verifier,
+      redirect_uri: `${url.origin}/auth/github/callback`,
+    }),
+  });
+  if (!tok.ok) return fail(502, "GitHub did not accept the authorization");
+  const result = await tok.json();
+  if (typeof result.access_token !== "string" || !result.access_token) return fail(502, "GitHub did not provide an access token");
+  const response = await fetch("https://api.github.com/user", {
+    headers: { authorization: `Bearer ${result.access_token}`, accept: "application/vnd.github+json", "user-agent": "vimp-resources" },
+  });
+  if (!response.ok) return fail(502, "GitHub did not say who you are");
+  const account = await response.json();
+  if (!Number.isSafeInteger(account.id) || account.id <= 0 || typeof account.login !== "string" || !/^[a-z\d-]{1,39}$/i.test(account.login))
+    return fail(502, "GitHub returned an invalid account");
+  const id = String(account.id);
+  const owner = await env.DB.prepare("SELECT user_id FROM github_links WHERE github_id = ?").bind(id).first();
+  if (owner && owner.user_id !== me.user.id) return fail(409, "this GitHub account is already linked to another Discord account");
+  // The UNIQUE constraint also prevents concurrent attempts from linking one GitHub account twice.
+  const stateId = await sha256(new TextEncoder().encode(state));
+  const active = `EXISTS (
+    SELECT 1 FROM github_oauth_states o JOIN sessions s ON s.id = o.session_id AND s.user_id = o.user_id
+    JOIN users u ON u.id = o.user_id
+    WHERE o.id = ? AND o.session_id = ? AND o.user_id = ? AND o.expires_at < 0 AND -o.expires_at > ?
+      AND s.expires_at > ? AND u.banned = 0
+  )`;
+  const now = Date.now();
+  const linked = await env.DB.prepare(
+    `INSERT INTO github_links (user_id, github_id, login, linked_at)
+     SELECT ?, ?, ?, ? WHERE ${active}
+     ON CONFLICT DO NOTHING RETURNING user_id`,
+  ).bind(me.user.id, id, account.login, now, stateId, sid, me.user.id, now, now).first();
+  if (!linked) {
+    const updated = await env.DB.prepare(
+      `UPDATE github_links SET login = ?, linked_at = ? WHERE user_id = ? AND github_id = ? AND ${active} RETURNING user_id`,
+    ).bind(account.login, now, me.user.id, id, stateId, sid, me.user.id, now, now).first();
+    if (!updated) return fail(409, "GitHub authorization was cancelled or the account is already linked");
+  }
+  await env.DB.prepare("DELETE FROM github_oauth_states WHERE id = ?").bind(stateId).run();
+  return new Response(null, { status: 303, headers: { location: "/#/mine", "cache-control": "no-store", ...SECURITY } });
+}
+
+async function githubUnlink(req, env) {
+  const me = await who(req, env, true);
+  if (!me || me.viaToken || !me.user.id.startsWith("discord:")) return fail(401, "sign in with Discord first");
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM github_links WHERE user_id = ?").bind(me.user.id),
+    env.DB.prepare("DELETE FROM github_oauth_states WHERE user_id = ?").bind(me.user.id),
+  ]);
+  return json({ ok: true });
 }
 
 // ---- reading ----------------------------------------------------------------------------------------------
@@ -496,6 +596,9 @@ async function ban(req, env) {
 // ---- routing ----------------------------------------------------------------------------------------------
 
 export default {
+  async scheduled(_controller, env) {
+    await syncRoles(env);
+  },
   async fetch(req, env) {
     const url = new URL(req.url);
     const p = url.pathname;
@@ -511,7 +614,12 @@ export default {
       if (r && m === "GET") return VERSION_RE.test(r[2]) ? await picture(req, env, r[1], r[2], r[3]) : fail(404, "no such picture");
       if (p === "/api/me" && m === "GET") {
         const me = await who(req, env, false);
-        return json(me ? { user: me.user, admin: me.admin } : { user: null });
+        if (!me) return json({ user: null });
+        if (!me.viaToken && me.user.id.startsWith("discord:") && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET) {
+          const link = await env.DB.prepare("SELECT login FROM github_links WHERE user_id = ?").bind(me.user.id).first();
+          return json({ user: me.user, admin: me.admin, github: { enabled: true, login: link ? link.login : null } });
+        }
+        return json({ user: me.user, admin: me.admin });
       }
       if (p === "/api/mine" && m === "GET") return await mine(req, env);
       if (p === "/api/versions" && m === "POST") return await upload(req, env);
@@ -519,6 +627,9 @@ export default {
       if (p === "/api/resource" && m === "POST") return await editResource(req, env);
       if (p === "/auth/discord" && m === "GET") return await discordStart(req, env);
       if (p === "/auth/discord/callback" && m === "GET") return await discordDone(req, env);
+      if (p === "/auth/github" && m === "POST") return await githubStart(req, env);
+      if (p === "/auth/github/callback" && m === "GET") return await githubDone(req, env);
+      if (p === "/auth/github/unlink" && m === "POST") return await githubUnlink(req, env);
       if (p === "/auth/game" && m === "GET") return await linkPage(req, env, who, setCookie);
       if (p === "/auth/game" && m === "POST") return await linkMake(req, env, who);
       if (p === "/api/game/pass" && m === "POST") return await gamePass(req, env, json, fail);
